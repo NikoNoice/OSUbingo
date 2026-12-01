@@ -242,7 +242,7 @@ input[type=range]{padding:0;min-height:30px;accent-color:var(--pink);background:
 
 body.nofx .cell,body.nofx .cell:hover{transition:none;transform:none}
 body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .pscore.bump{animation:none}
-@media(prefers-reduced-motion:reduce){.badge.big,.cell.flash,.cell.shake,.pscore.bump,.ring,.judge,.pop,.modal,.win-card{animation:none}.cell{transition:none}}
+body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .pscore.bump,body.nofx .pop,body.nofx .modal,body.nofx .win-card{animation:none}body.nofx .ring,body.nofx .judge{display:none}body.nofx .cell{transition:none}
 
 /* phones */
 @media(max-width:720px){
@@ -292,7 +292,7 @@ body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .psco
 @keyframes stamp{0%{transform:scale(1.08);filter:brightness(2.4)}55%{transform:scale(.98)}100%{transform:scale(1);filter:none}}
 .judge{text-shadow:none;background:linear-gradient(180deg,#fff 30%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px var(--c)) drop-shadow(0 2px 0 rgba(0,0,0,.25));font-size:38px;letter-spacing:.02em}
 body.nofx .cell.deal,body.nofx .sflash.on{animation:none}
-@media(prefers-reduced-motion:reduce){.cell.deal,.sflash.on,.logo.big{animation:none}.banner{transition:none}}
+body.nofx .cell.deal,body.nofx .sflash.on,body.nofx .logo.big{animation:none}body.nofx .banner{transition:none}
 
 /* fixed scoreboard height on wider screens so nothing below it can shift */
 @media(min-width:721px){.scoreboard{grid-template-rows:88px}.pcard,.mid{height:88px;overflow:hidden}}

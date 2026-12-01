@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 <div class="bg" aria-hidden="true">
@@ -197,6 +197,7 @@
     <label class="check"><input type="checkbox" id="fxToggle"> Particle effects and animations</label>
     <label class="check"><input type="checkbox" id="trailToggle"> Cursor trail</label>
     <button class="btn wide" id="testSound">Play test sound</button>
+    <p class="hint" id="rmNote" hidden>Your computer is set to reduce motion, so effects started off. Tick the boxes above to turn them on anyway.</p>
     <p class="hint">Browsers keep sound off until you click the page once.</p>
   </div>
 </div>
@@ -207,6 +208,6 @@
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script src="/socket.io/socket.io.js"></script>
-<script type="module" src="/app.js?v=5"></script>
+<script type="module" src="/app.js?v=6"></script>
 </body>
 </html>

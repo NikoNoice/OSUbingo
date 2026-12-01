@@ -2,13 +2,14 @@
 // Sounds are built from FM "bell" voices, sparkle arpeggios and a small generated reverb for an anime/J-pop UI feel.
 const KEY_VOL = "osubingo-vol", KEY_FX = "osubingo-fx", KEY_TRAIL = "osubingo-trail";
 let AC = null, master = null, wet = null;
-let volume = 0.6, fxOn = true, trailOn = true;
+// The system "reduce motion" preference only sets the default. Once the player picks a setting, their choice wins.
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let volume = 0.6, fxOn = !RM, trailOn = !RM;
 try {
   const v = localStorage.getItem(KEY_VOL); if (v !== null) volume = Math.max(0, Math.min(1, +v));
-  fxOn = localStorage.getItem(KEY_FX) !== "off";
-  trailOn = localStorage.getItem(KEY_TRAIL) !== "off";
+  const f = localStorage.getItem(KEY_FX); if (f) fxOn = f === "on";
+  const t = localStorage.getItem(KEY_TRAIL); if (t) trailOn = t === "on";
 } catch {}
-const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export const settings = {
   get volume() { return volume; },
@@ -17,6 +18,7 @@ export const settings = {
   set fx(v) { fxOn = v; document.body.classList.toggle("nofx", !v); try { localStorage.setItem(KEY_FX, v ? "on" : "off"); } catch {} },
   get trail() { return trailOn; },
   set trail(v) { trailOn = v; try { localStorage.setItem(KEY_TRAIL, v ? "on" : "off"); } catch {} },
+  systemReducedMotion: RM,
 };
 document.body.classList.toggle("nofx", !fxOn);
 
@@ -117,7 +119,7 @@ const cv = document.getElementById("fx"), cx = cv.getContext("2d");
 let parts = [], trail = [], raf = 0;
 function size() { const r = devicePixelRatio || 1; cv.width = innerWidth * r; cv.height = innerHeight * r; cx.setTransform(r, 0, 0, r, 0, 0); }
 size(); addEventListener("resize", size);
-const animOK = () => fxOn && !RM;
+const animOK = () => fxOn;
 const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
 export const COL = { red: "#ff4f6d", blue: "#3a9cff" };
 const LIGHT = { red: "#ffc2cd", blue: "#bfe0ff" };

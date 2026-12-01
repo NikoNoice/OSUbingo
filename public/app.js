@@ -1,5 +1,5 @@
-import { POOL, ctxFor, fill } from "/shared/pool.js?v=5";
-import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js?v=5";
+import { POOL, ctxFor, fill } from "/shared/pool.js?v=6";
+import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js?v=6";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -474,7 +474,7 @@ function renderList() {
 }
 
 $("settingsBtn").onclick = () => { syncSettings(); openModal("setModal"); };
-function syncSettings() { $("vol").value = Math.round(settings.volume * 100); $("volVal").textContent = Math.round(settings.volume * 100) + "%"; $("fxToggle").checked = settings.fx; $("trailToggle").checked = settings.trail; }
+function syncSettings() { $("vol").value = Math.round(settings.volume * 100); $("volVal").textContent = Math.round(settings.volume * 100) + "%"; $("fxToggle").checked = settings.fx; $("trailToggle").checked = settings.trail; $("rmNote").hidden = !settings.systemReducedMotion; }
 $("trailToggle").addEventListener("change", (e) => (settings.trail = e.target.checked));
 $("vol").addEventListener("input", (e) => { settings.volume = e.target.value / 100; $("volVal").textContent = e.target.value + "%"; });
 $("fxToggle").addEventListener("change", (e) => (settings.fx = e.target.checked));
