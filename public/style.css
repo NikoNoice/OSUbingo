@@ -136,12 +136,12 @@ a.avatar{text-decoration:none}a.avatar[href]:hover img{filter:brightness(1.12)}
 .side{display:grid;gap:16px}
 
 /* board */
-.board-shell{position:relative;background:rgba(16,10,28,.42);border:1px solid var(--line);border-radius:24px;padding:14px;backdrop-filter:blur(8px);box-shadow:var(--shadow);overflow-x:auto}
+.board-shell{position:relative;background:rgba(16,10,28,.42);border:1px solid var(--line);border-radius:24px;padding:14px;backdrop-filter:blur(8px);box-shadow:var(--shadow);overflow:visible}
 .board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px;min-width:560px}
 .cell{position:relative;aspect-ratio:1;border-radius:18px;border:1.5px solid var(--line-2);background:rgba(26,18,42,.72);color:var(--ink);font:700 14.5px/1.25 "Nunito Sans",sans-serif;padding:26px 10px 12px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;transition:transform .14s,background .2s,border-color .2s,box-shadow .2s;overflow:hidden}
 .cell::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at 50% 0%,rgba(255,255,255,.14),transparent 60%);pointer-events:none}
-.cell:hover{transform:translateY(-3px);border-color:var(--pink);box-shadow:0 10px 26px rgba(255,102,170,.28)}
-.cell:active{transform:scale(.96)}
+.cell:hover{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink),0 10px 26px rgba(255,102,170,.32);background-color:rgba(44,28,66,.8)}
+.cell:active{filter:brightness(1.15)}
 .cell .pips{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:center;gap:4px}
 .cell .pips i{width:7px;height:7px;border-radius:50%;background:var(--tc)}
 .cell.t1{--tc:var(--t1)}.cell.t2{--tc:var(--t2)}.cell.t3{--tc:var(--t3)}
@@ -254,7 +254,8 @@ body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .psco
   .lineprog i{width:12px}
   .board{min-width:470px;gap:8px}
   .cell{font-size:13px;line-height:1.2;padding:22px 6px 8px;border-radius:14px;aspect-ratio:auto;min-height:124px;hyphens:auto;overflow-wrap:anywhere}
-  .board-shell{padding:10px;border-radius:18px}
+  .board-shell{padding:10px;border-radius:18px;overflow-x:auto;overflow-y:hidden;scrollbar-gutter:stable}
+  .board{padding:6px 2px}
   .legend-meta{margin-left:0;width:100%}
 }
 
@@ -273,10 +274,10 @@ body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .psco
 .pstats{display:block;color:var(--mute);font-size:12.5px}
 
 /* screen flash and banner */
-.flash{position:fixed;inset:0;pointer-events:none;z-index:58;opacity:0;background:radial-gradient(circle at var(--x,50%) var(--y,50%),var(--c,#fff),transparent 60%)}
-.flash.on{animation:flashbg .5s ease-out}
+.sflash{position:fixed;inset:0;pointer-events:none;z-index:58;opacity:0;background:radial-gradient(circle at var(--x,50%) var(--y,50%),var(--c,#fff),transparent 60%)}
+.sflash.on{animation:flashbg .5s ease-out}
 @keyframes flashbg{0%{opacity:.35}100%{opacity:0}}
-.banner{position:fixed;top:14px;left:50%;z-index:85;transform:translate(-50%,-140%);padding:10px 20px 10px 14px;border-radius:999px;background:var(--panel-2);border:1.5px solid var(--c,var(--line-2));box-shadow:0 10px 40px rgba(4,0,12,.5),0 0 24px -6px var(--c,transparent);backdrop-filter:blur(14px);font-weight:700;display:flex;align-items:center;gap:10px;max-width:min(92vw,620px);transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
+.banner{pointer-events:none;position:fixed;top:14px;left:50%;z-index:85;transform:translate(-50%,-140%);padding:10px 20px 10px 14px;border-radius:999px;background:var(--panel-2);border:1.5px solid var(--c,var(--line-2));box-shadow:0 10px 40px rgba(4,0,12,.5),0 0 24px -6px var(--c,transparent);backdrop-filter:blur(14px);font-weight:700;display:flex;align-items:center;gap:10px;max-width:min(92vw,620px);transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
 .banner.on{transform:translate(-50%,0)}
 .banner img{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none}
 .banner span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -288,7 +289,10 @@ body.nofx .badge.big,body.nofx .cell.flash,body.nofx .cell.shake,body.nofx .psco
 .cell.flash::before{animation:shine .7s ease-out}
 @keyframes shine{to{transform:translateX(100%)}}
 .cell.flash{animation:stamp .55s cubic-bezier(.2,1.5,.4,1)}
-@keyframes stamp{0%{transform:scale(1.18);filter:brightness(2.4)}55%{transform:scale(.96)}100%{transform:scale(1);filter:none}}
+@keyframes stamp{0%{transform:scale(1.08);filter:brightness(2.4)}55%{transform:scale(.98)}100%{transform:scale(1);filter:none}}
 .judge{text-shadow:none;background:linear-gradient(180deg,#fff 30%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px var(--c)) drop-shadow(0 2px 0 rgba(0,0,0,.25));font-size:38px;letter-spacing:.02em}
-body.nofx .cell.deal,body.nofx .flash.on{animation:none}
-@media(prefers-reduced-motion:reduce){.cell.deal,.flash.on,.logo.big{animation:none}.banner{transition:none}}
+body.nofx .cell.deal,body.nofx .sflash.on{animation:none}
+@media(prefers-reduced-motion:reduce){.cell.deal,.sflash.on,.logo.big{animation:none}.banner{transition:none}}
+
+/* fixed scoreboard height on wider screens so nothing below it can shift */
+@media(min-width:721px){.scoreboard{grid-template-rows:88px}.pcard,.mid{height:88px;overflow:hidden}}

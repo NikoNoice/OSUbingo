@@ -1,5 +1,5 @@
-import { POOL, ctxFor, fill } from "/shared/pool.js?v=3";
-import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js?v=3";
+import { POOL, ctxFor, fill } from "/shared/pool.js?v=5";
+import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -124,9 +124,9 @@ socket.on("fx", (f) => {
     const sc = document.querySelector(`#p${f.side === "red" ? "Red" : "Blue"} .pscore`);
     if (sc) { sc.classList.remove("bump"); void sc.offsetWidth; sc.classList.add("bump"); }
   } else if (f.type === "unclaim") sfx("unclaim");
-  else if (f.type === "locked") { sfx("locked"); const el = cellEl(f.i); if (el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); } }
+  else if (f.type === "locked") { sfx("locked"); const el = cellEl(f.i); if (el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 400); } }
   else if (f.type === "board") { sfx("board"); winDismissed = null; dealNext = true; }
-  else if (f.type === "swap") { sfx("swap"); const el = cellEl(f.i); if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
+  else if (f.type === "swap") { sfx("swap"); const el = cellEl(f.i); if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 800); } }
   else if (f.type === "win") setTimeout(() => winFx(f.side, $("board"), f.side === "tie" || !mySide || f.side === mySide), 350);
 });
 
@@ -187,18 +187,31 @@ function renderBoard(prev) {
   if (!b) { el.innerHTML = ""; return; }
   const winLine = new Set(R.winner?.line || []);
   const done = !!R.winner;
-  el.innerHTML = b.cells.map((c, i) => {
-    const v = R.claims[i];
+  // Build the 25 buttons once per board, then only update what changed, so hover states and
+  // animations aren't reset every time someone chats or comes online.
+  const deal = dealNext;
+  if (el.dataset.board !== b.id || el.children.length !== 25 || deal) {
+    el.dataset.board = b.id;
+    el.innerHTML = b.cells.map((_, i) => `<button class="cell" data-i="${i}" style="--d:${(deal ? ((i % 5) + Math.floor(i / 5)) * 0.04 : 0).toFixed(2)}s"></button>`).join("");
+  }
+  const KEEP = ["flash", "shake", "deal"];
+  b.cells.forEach((c, i) => {
+    const btn = el.children[i], v = R.claims[i];
     const cls = ["cell", "t" + (c.tier || 2)];
     if (v) cls.push(v.side);
     if (winLine.has(i)) cls.push("win");
     if (swapMode && !v && mySide && !done) cls.push("swap");
     if (popI === i) cls.push("sel");
     if (done) cls.push("done");
-    const tip = v ? `Claimed by ${nameOf(v.side)}` : TIER_NAME[c.tier];
-    if (dealNext) cls.push("deal");
-    return `<button class="${cls.join(" ")}" style="--d:${(dealNext ? ((i % 5) + Math.floor(i / 5)) * 0.04 : 0).toFixed(2)}s" data-i="${i}" aria-label="${esc(c.t + ". " + tip)}"><span class="pips">${"<i></i>".repeat(c.tier || 2)}</span>${esc(c.t)}${v?.proof ? '<span class="proof" aria-hidden="true">✓</span>' : ""}</button>`;
-  }).join("");
+    if (deal) cls.push("deal");
+    for (const k of KEEP) if (btn.classList.contains(k) && !cls.includes(k)) cls.push(k);
+    const name = cls.join(" ");
+    if (btn.className !== name) btn.className = name;
+    const html = `<span class="pips">${"<i></i>".repeat(c.tier || 2)}</span>${esc(c.t)}${v?.proof ? '<span class="proof" aria-hidden="true">✓</span>' : ""}`;
+    if (btn.dataset.h !== html) { btn.innerHTML = html; btn.dataset.h = html; }
+    const label = c.t + ". " + (v ? `Claimed by ${nameOf(v.side)}` : TIER_NAME[c.tier]);
+    if (btn.getAttribute("aria-label") !== label) btn.setAttribute("aria-label", label);
+  });
   if (dealNext) { dealNext = false; setTimeout(() => el.querySelectorAll(".deal").forEach((c) => c.classList.remove("deal")), 1200); }
   $("boardMeta").textContent = `Seed "${b.seed}" · ${b.preset} mix · tuned for ${fmtRank(b.rank)}${b.adj ? ` (${b.adj > 0 ? "+" : ""}${b.adj}★)` : ""}`;
   // close the popover if its square changed under us
@@ -345,7 +358,7 @@ $("board").addEventListener("click", (e) => {
     socket.emit("swap", { i }, (res) => res?.error && toast(res.error));
     return;
   }
-  if (v && v.side !== mySide && mySide && !R.winner) { sfx("locked"); el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
+  if (v && v.side !== mySide && mySide && !R.winner) { sfx("locked"); el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 400); }
   openPop(i, el);
 });
 

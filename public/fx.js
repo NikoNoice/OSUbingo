@@ -204,7 +204,7 @@ addEventListener("pointermove", (e) => {
 
 function flashAt(x, y, color) {
   if (!animOK()) return;
-  const f = document.getElementById("flash"); if (!f) return;
+  const f = document.getElementById("screenFlash"); if (!f) return;
   f.style.setProperty("--x", x + "px"); f.style.setProperty("--y", y + "px"); f.style.setProperty("--c", color);
   f.classList.remove("on"); void f.offsetWidth; f.classList.add("on");
 }
@@ -217,6 +217,7 @@ export function claimFx(getCell, side, label, mine) {
     sfx("hit", mine);
     if (!el) return;
     el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 800);
     if (!animOK()) return;
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     flashAt(x, y, COL[side]);
