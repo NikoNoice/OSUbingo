@@ -17,8 +17,15 @@ const PRESETS = ["chill", "balanced", "sweaty"];
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
-app.use("/shared", express.static(path.join(__dirname, "shared")));
+// HTML, CSS and JS are revalidated on every load so updates show up straight away; media is cached for a day.
+const staticOpts = {
+  setHeaders(res, file) {
+    if (/\.(html|css|js)$/.test(file)) res.setHeader("Cache-Control", "no-cache");
+    else res.setHeader("Cache-Control", "public, max-age=86400");
+  },
+};
+app.use(express.static(path.join(__dirname, "public"), staticOpts));
+app.use("/shared", express.static(path.join(__dirname, "shared"), staticOpts));
 app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size, osuApi: !!(OSU_ID && OSU_SECRET) }));
 
 /* ---------------- osu! profile lookup ----------------
@@ -89,7 +96,7 @@ app.get("/api/osu-user", async (req, res) => {
   try { res.json({ ok: true, user: await lookupUser(req.query.u) }); }
   catch (e) { res.status(400).json({ error: e.message || "Lookup failed" }); }
 });
-app.get("/r/:code", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
+app.get("/r/:code", (_req, res) => { res.setHeader("Cache-Control", "no-cache"); res.sendFile(path.join(__dirname, "public", "index.html")); });
 
 const http = createServer(app);
 const io = new Server(http, { maxHttpBufferSize: 1e5 });

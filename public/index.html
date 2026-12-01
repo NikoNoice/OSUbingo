@@ -10,11 +10,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
 <div class="bg" aria-hidden="true">
-  <video id="bgVideo" autoplay muted loop playsinline preload="auto" poster="/bg.jpg"><source src="/bg.mp4" type="video/mp4"></video>
+  <video id="bgVideo" autoplay muted loop playsinline preload="auto" poster="/bg.jpg" style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;object-position:center 30%"><source src="/bg.mp4" type="video/mp4"></video>
 </div>
 <div class="bg-tint" aria-hidden="true"></div>
 
@@ -207,6 +207,6 @@
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script src="/socket.io/socket.io.js"></script>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js?v=3"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-import { POOL, ctxFor, fill } from "/shared/pool.js";
-import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js";
+import { POOL, ctxFor, fill } from "/shared/pool.js?v=3";
+import { settings, sfx, claimFx, winFx, unlockAudio } from "/fx.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
