@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>osu! Bingo</title>
+<meta name="description" content="Live two-player osu! lockout bingo with rank-tuned challenges.">
+<meta name="theme-color" content="#140f22">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ff66aa' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<!-- ============ HOME ============ -->
+<main id="home" class="view" hidden>
+  <div class="home-wrap">
+    <div class="hero">
+      <div class="badge big" aria-hidden="true"><span>B</span></div>
+      <h1>osu! <em>bingo</em></h1>
+      <p class="lead">Lockout bingo for two osu! players. Challenges are tuned to your ranks, the board syncs live, and every claim hits with a sound you both hear.</p>
+    </div>
+
+    <div class="home-grid">
+      <form class="panel" id="createForm" autocomplete="off">
+        <h2>Create a room</h2>
+        <div class="row2">
+          <div><label for="cName">osu! username</label><input id="cName" maxlength="24" required placeholder="Nikolai"></div>
+          <div><label for="cRank">Global rank</label><input id="cRank" inputmode="numeric" maxlength="9" placeholder="39120"></div>
+        </div>
+        <label>Your side</label>
+        <div class="seg sides" role="radiogroup">
+          <button type="button" class="side-btn red on" data-side="red" role="radio" aria-checked="true">Red</button>
+          <button type="button" class="side-btn blue" data-side="blue" role="radio" aria-checked="false">Blue</button>
+        </div>
+        <div class="row2">
+          <div><label for="cPreset">Difficulty mix</label><select id="cPreset"><option value="chill">Chill</option><option value="balanced" selected>Balanced</option><option value="sweaty">Sweaty</option></select></div>
+          <div><label for="cMode">Win condition</label><select id="cMode"><option value="line">First line</option><option value="lockout">Lockout (13)</option><option value="blackout">Most squares</option></select></div>
+        </div>
+        <div class="row2">
+          <div><label for="cAdj">Fine-tune</label><select id="cAdj"><option value="-0.5">Easier (−0.5★)</option><option value="0" selected>Matched to rank</option><option value="0.5">Harder (+0.5★)</option><option value="1">Much harder (+1★)</option></select></div>
+          <div><label for="cLimit">Time limit</label><select id="cLimit"><option value="0">None</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="180">3 hours</option></select></div>
+        </div>
+        <p class="hint">The first board is tuned to your rank. When your opponent joins, new boards use a rank between both of yours.</p>
+        <button class="btn primary wide" type="submit">Create room</button>
+      </form>
+
+      <form class="panel" id="joinForm" autocomplete="off">
+        <h2>Join a room</h2>
+        <label for="jCode">Room code</label>
+        <input id="jCode" class="code-input" maxlength="5" required placeholder="ABCDE" autocapitalize="characters" spellcheck="false">
+        <div class="row2">
+          <div><label for="jName">osu! username</label><input id="jName" maxlength="24" placeholder="Your name"></div>
+          <div><label for="jRank">Global rank</label><input id="jRank" inputmode="numeric" maxlength="9" placeholder="37641"></div>
+        </div>
+        <p class="hint">You'll take the free seat. If both seats are filled, you join as a spectator.</p>
+        <button class="btn wide" type="submit">Join room</button>
+        <div class="how">
+          <h3>How it works</h3>
+          <ol>
+            <li>Create a room and send the invite link to your opponent.</li>
+            <li>Play osu! and tap a square when you complete it. Paste a score link as proof.</li>
+            <li>A claimed square is locked for the other player. First to the goal wins.</li>
+          </ol>
+        </div>
+      </form>
+    </div>
+    <p class="err" id="homeErr" role="alert"></p>
+  </div>
+</main>
+
+<!-- ============ ROOM ============ -->
+<main id="room" class="view" hidden>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="osu! bingo home"><div class="badge" aria-hidden="true"><span>B</span></div><span class="brand-t">osu! <em>bingo</em></span></a>
+    <button class="chip code-chip" id="copyInvite" title="Copy invite link"><span class="muted">Room</span> <b id="roomCode">-----</b> <span class="copy">Copy invite</span></button>
+    <div class="spacer"></div>
+    <div class="conn" id="conn" title="Connection"><i></i><span>Connecting</span></div>
+    <button class="icon-btn" id="listBtn" title="All challenges" aria-label="All challenges"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></button>
+    <button class="icon-btn" id="settingsBtn" title="Sound and effects" aria-label="Sound and effects"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+  </header>
+
+  <section class="scoreboard">
+    <div class="pcard red" id="pRed">
+      <div class="avatar"><span></span><i class="dot"></i></div>
+      <div class="pinfo"><b class="pname">Waiting…</b><small class="prank"></small><div class="lineprog" aria-label="Best line"></div></div>
+      <div class="pscore num">0</div>
+    </div>
+    <div class="mid">
+      <div class="timer num" id="timer">0:00</div>
+      <div class="modeLabel" id="modeLabel">First line wins</div>
+    </div>
+    <div class="pcard blue" id="pBlue">
+      <div class="pscore num">0</div>
+      <div class="pinfo right"><b class="pname">Waiting…</b><small class="prank"></small><div class="lineprog"></div></div>
+      <div class="avatar"><span></span><i class="dot"></i></div>
+    </div>
+  </section>
+
+  <div class="layout">
+    <section class="board-col">
+      <div class="board-shell">
+        <div class="board" id="board" aria-label="Bingo board"></div>
+        <div class="win-card" id="winCard" hidden>
+          <div class="win-inner">
+            <p class="win-kicker" id="winKicker">Board complete</p>
+            <h2 id="winTitle">Nikolai wins!</h2>
+            <p id="winSub"></p>
+            <div class="win-actions"><button class="btn primary" id="winNew">New board</button><button class="btn" id="winClose">View board</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="t1"></i>Easy</span><span><i class="t2"></i>Medium</span><span><i class="t3"></i>Hard</span>
+        <span class="legend-meta" id="boardMeta"></span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="panel" id="seatPanel"></div>
+
+      <details class="panel" id="matchPanel">
+        <summary><h2>Match settings</h2><span class="muted" id="tuneSummary"></span></summary>
+        <div class="row2">
+          <div><label for="mPreset">Difficulty mix</label><select id="mPreset"><option value="chill">Chill</option><option value="balanced">Balanced</option><option value="sweaty">Sweaty</option></select></div>
+          <div><label for="mMode">Win condition</label><select id="mMode"><option value="line">First line</option><option value="lockout">Lockout (13)</option><option value="blackout">Most squares</option></select></div>
+        </div>
+        <div class="row2">
+          <div><label for="mAdj">Fine-tune</label><select id="mAdj"><option value="-0.5">Easier (−0.5★)</option><option value="0">Matched to rank</option><option value="0.5">Harder (+0.5★)</option><option value="1">Much harder (+1★)</option></select></div>
+          <div><label for="mLimit">Time limit</label><select id="mLimit"><option value="0">None</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="180">3 hours</option></select></div>
+        </div>
+        <label for="mSeed">Seed (optional)</label>
+        <input id="mSeed" maxlength="32" placeholder="random" autocomplete="off">
+        <p class="hint" id="tuneNote"></p>
+        <button class="btn primary wide" id="newBoard">Generate new board</button>
+        <button class="btn wide toggle" id="swapBtn" aria-pressed="false">Swap squares: off</button>
+      </details>
+
+      <div class="panel chatpanel">
+        <div class="chat-head"><h2>Match log</h2><span class="muted" id="specCount"></span></div>
+        <ol class="chat" id="chat" aria-live="polite"></ol>
+        <form class="chat-form" id="chatForm" autocomplete="off">
+          <input id="chatInput" maxlength="300" placeholder="Say something or paste a link…" aria-label="Chat message">
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <details class="panel rules">
+    <summary><h2>Rules</h2></summary>
+    <ul>
+      <li>Only plays set after the board started count. Paste a score link when you claim so your opponent can check it.</li>
+      <li>Star ratings include your mods (lazer shows this). "Nomod SR" means the base rating.</li>
+      <li>No Fail, Relax, Autopilot, Auto, Difficulty Adjust and Spun Out never count. Rate changes other than DT/NC/HT don't count.</li>
+      <li>Lockout: once a square is claimed, the other player can't take it.</li>
+      <li>"Opponent picks" squares: your opponent names the map in the log; you can veto once.</li>
+      <li>Squares marked "honour system" can't be proven with a screenshot. Play nice.</li>
+      <li>For "gain pp" and "climb ranks" squares, both post your pp and rank in the log when the board starts.</li>
+    </ul>
+  </details>
+</main>
+
+<!-- popover, modals, fx -->
+<div class="pop" id="pop" role="dialog" aria-modal="false" hidden></div>
+
+<div class="modal" id="listModal" hidden>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="listTitle">
+    <div class="modal-head"><h2 id="listTitle">All challenges</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <p class="hint" id="listNote"></p>
+    <input id="listSearch" placeholder="Search challenges…" autocomplete="off">
+    <div class="list" id="listBody"></div>
+  </div>
+</div>
+
+<div class="modal" id="setModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="modal-head"><h2 id="setTitle">Sound and effects</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+    <label for="vol">Volume <span id="volVal"></span></label>
+    <input type="range" id="vol" min="0" max="100" step="5">
+    <label class="check"><input type="checkbox" id="fxToggle"> Particle effects and animations</label>
+    <button class="btn wide" id="testSound">Play test sound</button>
+    <p class="hint">Browsers keep sound off until you click the page once.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
