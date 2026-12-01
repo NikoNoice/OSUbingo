@@ -9,7 +9,7 @@ Live two-player lockout bingo for osu!. Create a room, send the invite link, and
 - **Three win conditions.** First full line, first to 13 squares, or most squares. Optional time limit (30 min to 3 h).
 - **Proof links.** Paste an osu! score link when you claim. It appears in the match log and on the square.
 - **Match log and chat.** Claims, unclaims, swaps and the result are logged; links in chat are clickable.
-- **Effects and sound.** Approach circle, particle burst, "300" judgement, win confetti. Sounds are synthesized in the browser (no audio files). Volume and effects can be changed in settings.
+- **Effects and sound.** Approach circle, screen flash, sparkle and petal bursts, "300" judgement, a banner when your opponent claims, a board deal-in, fireworks on a win, and an osu!-style cursor trail. Sounds are anime-style chimes synthesized in the browser (no audio files). Volume, effects and the trail can be changed in settings.
 - **Swap squares** before you start if you both dislike a challenge.
 - **Reconnects automatically.** Your seat is tied to your browser, so refreshing or reopening the link puts you back in your seat.
 
@@ -39,6 +39,22 @@ Things to know about Render's free plan:
 
 Other hosts that run Node with WebSockets work too (Railway, Fly.io, a VPS). Set the start command to `npm start`; the server reads the port from the `PORT` environment variable.
 
+## osu! profile links (avatar and rank)
+
+Players can paste their osu! profile link (or just their username). The site fills in their name, global rank, pp and avatar, and refreshes rank and pp every time a new board starts. The log then shows everyone's starting pp and rank, which is handy for the "gain pp" and "climb ranks" squares.
+
+It works best with free osu! API keys:
+
+1. Go to https://osu.ppy.sh/home/account/edit and scroll to **OAuth**.
+2. Click **New OAuth Application**. Name it `osu bingo`. Leave the callback URL empty and click **Register application**.
+3. Copy the **Client ID** and **Client Secret**.
+4. On Render, open your service → **Environment** → **Add Environment Variable**, and add:
+   - `OSU_CLIENT_ID` = your client ID
+   - `OSU_CLIENT_SECRET` = your client secret
+5. Save. Render redeploys by itself.
+
+Visit `/health` on your site: it shows `"osuApi": true` when the keys are working. Without keys the site tries to read the public profile page instead, which can stop working if osu! changes its website. Never put the secret in the code or on GitHub.
+
 ## Project layout
 
 ```
@@ -48,7 +64,8 @@ public/index.html  Home page and room page
 public/app.js      Client: rendering, claiming, popovers, chat, modals
 public/fx.js       Synthesized sounds and particle effects
 public/style.css   Styles
-public/bg.jpg      Background artwork
+public/bg.mp4      Background video (bg.jpg is the still shown while it loads)
+public/logo.png    Logo
 ```
 
 ## Editing challenges
@@ -68,6 +85,3 @@ Tokens in the text are filled in from the players' ranks:
 
 The rank-to-star-rating curve is the `RT` table, and the rank-to-top-play curve is `PT`. Raise the numbers there if boards feel too easy across the board.
 
-## Note on the artwork
-
-`public/bg.jpg` is the background image you provided. If you make the site public, check that you're allowed to use it, and credit the artist.

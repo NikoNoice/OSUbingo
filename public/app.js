@@ -20,8 +20,43 @@ if (!/^[a-zA-Z0-9_-]{8,64}$/.test(cid)) {
   store.set("osubingo-cid", cid);
 }
 const prefs = { name: store.get("osubingo-name", ""), rank: store.get("osubingo-rank", "") };
+let linked = null; // { id, username, avatar, rank, pp, country } from the osu! lookup
+try { linked = JSON.parse(store.get("osubingo-osu", "null")); } catch {}
+const saveLinked = (u) => { linked = u; store.set("osubingo-osu", JSON.stringify(u)); };
+const osuFields = () => (linked ? { osuId: linked.id, avatar: linked.avatar, pp: linked.pp } : { osuId: null });
 const savePrefs = (name, rank) => { if (name) store.set("osubingo-name", name); if (rank) store.set("osubingo-rank", String(rank)); };
 const parseRank = (v) => Math.max(0, Math.min(1e7, parseInt(String(v || "").replace(/[^0-9]/g, "")) || 0));
+
+/* ---------- osu! profile link field ---------- */
+async function fetchOsuUser(q) {
+  const r = await fetch("/api/osu-user?u=" + encodeURIComponent(q));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.user) throw new Error(j.error || "Lookup failed");
+  return j.user;
+}
+/** Wires an input + preview box. onUser(user|null) runs when a profile is found or cleared. */
+function osuLink(input, prev, onUser) {
+  let t = null, seq = 0, lastQ = null;
+  const showUser = (u) => {
+    prev.hidden = false; prev.className = "osuprev";
+    prev.innerHTML = `${u.avatar ? `<img src="${esc(safeUrl(u.avatar) || "")}" alt="">` : ""}<div><b>${esc(u.username)}</b><small>${u.rank ? fmtRank(u.rank) + " global" : "No rank"}${u.pp ? " · " + u.pp.toLocaleString("en-US") + "pp" : ""}${u.country ? " · " + esc(u.country) : ""}</small></div><button type="button" class="x" aria-label="Unlink profile">✕</button>`;
+    prev.querySelector(".x").onclick = () => { input.value = ""; lastQ = null; prev.hidden = true; onUser(null); };
+  };
+  const run = async () => {
+    const q = input.value.trim();
+    if (!q) { lastQ = null; prev.hidden = true; onUser(null); return; }
+    if (q === lastQ) return;
+    lastQ = q;
+    const my = ++seq;
+    prev.hidden = false; prev.className = "osuprev load"; prev.innerHTML = `<i class="spin"></i>Looking up profile…`;
+    try { const u = await fetchOsuUser(q); if (my !== seq) return; showUser(u); onUser(u); }
+    catch (e) { if (my !== seq) return; lastQ = null; prev.className = "osuprev err"; prev.textContent = e.message; }
+  };
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 650); });
+  input.addEventListener("change", () => { clearTimeout(t); run(); });
+  return { showUser, set(v, u) { input.value = v; lastQ = v; if (u) showUser(u); } };
+}
+const profileUrl = (u) => (u?.id ? `https://osu.ppy.sh/users/${u.id}` : "");
 
 /* ---------- state ---------- */
 const socket = io();
@@ -35,14 +70,20 @@ let winDismissed = null;
 let pendingSit = null;
 let formBoardId = null;
 let lastChatId = null;
-let toastT, confirmT;
+let toastT, confirmT, bannerT, dealNext = true;
+function banner(side, text) {
+  const b = $("banner"), p = R?.players?.[side];
+  b.style.setProperty("--c", `var(--${side})`);
+  b.innerHTML = `${p?.avatar && safeUrl(p.avatar) ? `<img src="${esc(p.avatar)}" alt="">` : ""}<span>${esc(text)}</span>`;
+  b.classList.add("on"); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove("on"), 3200);
+}
 
 function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2800); }
 const nameOf = (s) => R?.players?.[s]?.name || SIDE_NAME[s] || "Someone";
 const cellEl = (i) => document.querySelector(`.cell[data-i="${i}"]`);
 
 /* ---------- routing ---------- */
-function show(view) { $("home").hidden = view !== "home"; $("room").hidden = view !== "room"; }
+function show(view) { $("home").hidden = view !== "home"; $("room").hidden = view !== "room"; document.body.classList.toggle("inroom", view === "room"); }
 function route() {
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/);
   if (m) { roomCode = m[1].toUpperCase(); show("room"); $("roomCode").textContent = roomCode; document.title = `osu! Bingo · ${roomCode}`; joinRoom(); }
@@ -56,7 +97,7 @@ function joinRoom() {
   socket.emit("join", { code: roomCode, clientId: cid }, (res) => {
     if (!res || res.error) return goHome(res?.error || "Couldn't join that room.");
     mySide = res.side;
-    if (!mySide && !pendingSit && prefs.name) pendingSit = { name: prefs.name, rank: parseRank(prefs.rank), auto: true };
+    if (!mySide && !pendingSit && prefs.name) pendingSit = { name: prefs.name, rank: parseRank(prefs.rank), auto: true, ...osuFields() };
   });
 }
 
@@ -79,11 +120,12 @@ socket.on("fx", (f) => {
   if (f.type === "claim") {
     const mine = f.side === mySide;
     claimFx(() => cellEl(f.i), f.side, mine ? "300" : nameOf(f.side).slice(0, 14), mine);
+    if (!mine) banner(f.side, `${nameOf(f.side)} claimed "${R.board?.cells[f.i]?.t || "a square"}"`);
     const sc = document.querySelector(`#p${f.side === "red" ? "Red" : "Blue"} .pscore`);
     if (sc) { sc.classList.remove("bump"); void sc.offsetWidth; sc.classList.add("bump"); }
   } else if (f.type === "unclaim") sfx("unclaim");
   else if (f.type === "locked") { sfx("locked"); const el = cellEl(f.i); if (el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); } }
-  else if (f.type === "board") { sfx("board"); winDismissed = null; }
+  else if (f.type === "board") { sfx("board"); winDismissed = null; dealNext = true; }
   else if (f.type === "swap") { sfx("swap"); const el = cellEl(f.i); if (el) { el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }
   else if (f.type === "win") setTimeout(() => winFx(f.side, $("board"), f.side === "tie" || !mySide || f.side === mySide), 350);
 });
@@ -97,7 +139,7 @@ function trySit(p) {
   sit(side, p.name, p.rank);
 }
 function sit(side, name, rank) {
-  socket.emit("sit", { side, name, rank }, (res) => {
+  socket.emit("sit", { side, name, rank, ...osuFields() }, (res) => {
     if (res?.error) return toast(res.error);
     mySide = res.side; render(R);
   });
@@ -123,8 +165,11 @@ function renderPlayers() {
   for (const s of ["red", "blue"]) {
     const card = $(s === "red" ? "pRed" : "pBlue"), p = R.players[s];
     card.querySelector(".pname").textContent = p ? p.name + (s === mySide ? " (you)" : "") : "Waiting for player";
-    card.querySelector(".prank").textContent = p ? [SIDE_NAME[s], fmtRank(p.rank)].filter(Boolean).join(" · ") : `${SIDE_NAME[s]} seat is open`;
+    card.querySelector(".prank").textContent = p ? [SIDE_NAME[s], fmtRank(p.rank), p.pp ? p.pp.toLocaleString("en-US") + "pp" : ""].filter(Boolean).join(" · ") : `${SIDE_NAME[s]} seat is open`;
     card.querySelector(".avatar span").textContent = p ? p.name.slice(0, 1).toUpperCase() : "?";
+    const av = card.querySelector(".avatar"), img = av.querySelector("img"), src = p?.avatar && safeUrl(p.avatar);
+    if (src) { if (img.getAttribute("src") !== src) img.src = src; img.hidden = false; } else img.hidden = true;
+    if (p?.osuId) { av.href = `https://osu.ppy.sh/users/${p.osuId}`; av.title = "Open osu! profile"; } else { av.removeAttribute("href"); av.removeAttribute("title"); }
     card.querySelector(".dot").classList.toggle("on", !!p?.online);
     card.querySelector(".dot").title = p?.online ? "Online" : "Offline";
     card.querySelector(".pscore").textContent = counts[s];
@@ -151,8 +196,10 @@ function renderBoard(prev) {
     if (popI === i) cls.push("sel");
     if (done) cls.push("done");
     const tip = v ? `Claimed by ${nameOf(v.side)}` : TIER_NAME[c.tier];
-    return `<button class="${cls.join(" ")}" data-i="${i}" aria-label="${esc(c.t + ". " + tip)}"><span class="pips">${"<i></i>".repeat(c.tier || 2)}</span>${esc(c.t)}${v?.proof ? '<span class="proof" aria-hidden="true">✓</span>' : ""}</button>`;
+    if (dealNext) cls.push("deal");
+    return `<button class="${cls.join(" ")}" style="--d:${(dealNext ? ((i % 5) + Math.floor(i / 5)) * 0.04 : 0).toFixed(2)}s" data-i="${i}" aria-label="${esc(c.t + ". " + tip)}"><span class="pips">${"<i></i>".repeat(c.tier || 2)}</span>${esc(c.t)}${v?.proof ? '<span class="proof" aria-hidden="true">✓</span>' : ""}</button>`;
   }).join("");
+  if (dealNext) { dealNext = false; setTimeout(() => el.querySelectorAll(".deal").forEach((c) => c.classList.remove("deal")), 1200); }
   $("boardMeta").textContent = `Seed "${b.seed}" · ${b.preset} mix · tuned for ${fmtRank(b.rank)}${b.adj ? ` (${b.adj > 0 ? "+" : ""}${b.adj}★)` : ""}`;
   // close the popover if its square changed under us
   if (popI !== null && prev?.board?.id === b.id && JSON.stringify(prev.claims[popI] || null) !== JSON.stringify(R.claims[popI] || null)) {
@@ -165,14 +212,15 @@ function renderBoard(prev) {
 
 function renderSeat() {
   const el = $("seatPanel");
-  const key = JSON.stringify([mySide, R.players.red?.name, R.players.red?.online, R.players.blue?.name, R.players.blue?.online]);
+  const key = JSON.stringify([mySide, R.players.red?.name, R.players.red?.online, R.players.blue?.name, R.players.blue?.online, R.players[mySide]?.avatar, R.players[mySide]?.rank]);
   if (el.dataset.key === key && el.contains(document.activeElement)) return;
   el.dataset.key = key;
   if (mySide) {
     const p = R.players[mySide] || { name: prefs.name, rank: 0 };
     el.innerHTML = `
-      <div class="seat-me"><div class="avatar" style="--c:var(--${mySide})"><span>${esc(p.name.slice(0, 1).toUpperCase())}</span></div>
+      <div class="seat-me"><div class="avatar" style="--c:var(--${mySide})">${safeUrl(p.avatar) ? `<img src="${esc(p.avatar)}" alt="">` : ""}<span>${esc(p.name.slice(0, 1).toUpperCase())}</span></div>
       <div><span class="muted">You're playing as</span><br><b style="color:var(--${mySide})">${SIDE_NAME[mySide]}</b></div></div>
+      <div class="osulink"><label for="meProfile">osu! profile link</label><input id="meProfile" placeholder="https://osu.ppy.sh/users/12345" autocomplete="off" spellcheck="false"><div class="osuprev" hidden></div></div>
       <div class="row2">
         <div><label for="meName">Name</label><input id="meName" maxlength="24" value="${esc(p.name)}"></div>
         <div><label for="meRank">Global rank</label><input id="meRank" inputmode="numeric" maxlength="9" value="${p.rank || ""}" placeholder="e.g. 39120"></div>
@@ -181,8 +229,14 @@ function renderSeat() {
     const send = () => {
       const name = $("meName").value.trim().slice(0, 24), rank = parseRank($("meRank").value);
       savePrefs(name, rank); prefs.name = name || prefs.name; prefs.rank = rank || prefs.rank;
-      socket.emit("profile", { name, rank });
+      socket.emit("profile", { name, rank, ...osuFields() });
     };
+    const link = osuLink($("meProfile"), el.querySelector(".osuprev"), (u) => {
+      saveLinked(u);
+      if (u) { $("meName").value = u.username; if (u.rank) $("meRank").value = u.rank; }
+      send();
+    });
+    if (linked && p.avatar) link.set(profileUrl(linked), linked);
     $("meName").addEventListener("change", send);
     $("meRank").addEventListener("change", send);
     for (const id of ["meName", "meRank"]) $(id).addEventListener("keydown", (e) => e.key === "Enter" && e.target.blur());
@@ -194,11 +248,14 @@ function renderSeat() {
         <p class="taken">${p ? (taken ? `${esc(p.name)} is playing` : `${esc(p.name)} is away`) : "Open seat"}</p></div>`;
     };
     el.innerHTML = `<h2>You're spectating</h2>
+      <div class="osulink"><label for="spProfile">osu! profile link <span class="muted">(optional)</span></label><input id="spProfile" placeholder="https://osu.ppy.sh/users/12345" autocomplete="off" spellcheck="false"><div class="osuprev" hidden></div></div>
       <div class="row2">
         <div><label for="spName">osu! username</label><input id="spName" maxlength="24" value="${esc(prefs.name)}" placeholder="Your name"></div>
         <div><label for="spRank">Global rank</label><input id="spRank" inputmode="numeric" maxlength="9" value="${esc(prefs.rank)}" placeholder="e.g. 37641"></div>
       </div>
       <div class="seg" style="margin-top:14px">${seat("red")}${seat("blue")}</div>`;
+    const spl = osuLink($("spProfile"), el.querySelector(".osuprev"), (u) => { saveLinked(u); if (u) { $("spName").value = u.username; if (u.rank) $("spRank").value = u.rank; } });
+    if (linked) spl.set(profileUrl(linked), linked);
     el.querySelectorAll("[data-sit]").forEach((b) => b.onclick = () => {
       const name = $("spName").value.trim().slice(0, 24), rank = parseRank($("spRank").value);
       if (!name) { toast("Enter your name first"); $("spName").focus(); return; }
@@ -317,6 +374,7 @@ function openPop(i, cell) {
   }
   pop.innerHTML = head + body;
   pop.hidden = false;
+  if (!v) sfx("open");
   // position next to the cell
   const r = cell.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
   let x = r.left + r.width / 2 - pw / 2, y = r.bottom + 10;
@@ -403,7 +461,8 @@ function renderList() {
 }
 
 $("settingsBtn").onclick = () => { syncSettings(); openModal("setModal"); };
-function syncSettings() { $("vol").value = Math.round(settings.volume * 100); $("volVal").textContent = Math.round(settings.volume * 100) + "%"; $("fxToggle").checked = settings.fx; }
+function syncSettings() { $("vol").value = Math.round(settings.volume * 100); $("volVal").textContent = Math.round(settings.volume * 100) + "%"; $("fxToggle").checked = settings.fx; $("trailToggle").checked = settings.trail; }
+$("trailToggle").addEventListener("change", (e) => (settings.trail = e.target.checked));
 $("vol").addEventListener("input", (e) => { settings.volume = e.target.value / 100; $("volVal").textContent = e.target.value + "%"; });
 $("fxToggle").addEventListener("change", (e) => (settings.fx = e.target.checked));
 $("testSound").onclick = () => { unlockAudio(); setTimeout(() => sfx("hit", true), 60); };
@@ -414,7 +473,16 @@ document.querySelectorAll("#createForm .side-btn").forEach((b) => b.onclick = ()
   createSide = b.dataset.side;
   document.querySelectorAll("#createForm .side-btn").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
 });
+const homeLinks = {};
+for (const k of ["c", "j"]) {
+  const box = document.querySelector(`.osulink[data-for="${k}"]`);
+  homeLinks[k] = osuLink($(k + "Profile"), box.querySelector(".osuprev"), (u) => {
+    saveLinked(u);
+    if (u) { $(k + "Name").value = u.username; if (u.rank) $(k + "Rank").value = u.rank; }
+  });
+}
 function fillHome() {
+  if (linked) for (const k of ["c", "j"]) if (!$(k + "Profile").value) homeLinks[k].set(profileUrl(linked), linked);
   for (const id of ["cName", "jName"]) if (!$(id).value) $(id).value = prefs.name;
   for (const id of ["cRank", "jRank"]) if (!$(id).value) $(id).value = prefs.rank;
 }
@@ -424,7 +492,7 @@ $("createForm").addEventListener("submit", (e) => {
   if (!name) return $("cName").focus();
   savePrefs(name, rank); prefs.name = name; prefs.rank = rank || "";
   if (!socket.connected) { $("homeErr").textContent = "Not connected to the server yet. Try again in a moment."; return; }
-  socket.emit("create", { clientId: cid, name, rank, side: createSide, preset: $("cPreset").value, mode: $("cMode").value, adj: +$("cAdj").value, limit: +$("cLimit").value }, (res) => {
+  socket.emit("create", { clientId: cid, name, rank, side: createSide, ...osuFields(), preset: $("cPreset").value, mode: $("cMode").value, adj: +$("cAdj").value, limit: +$("cLimit").value }, (res) => {
     if (!res || res.error) { $("homeErr").textContent = res?.error || "Couldn't create a room."; return; }
     mySide = res.side; roomCode = res.code; winDismissed = null; lastChatId = null;
     history.pushState({}, "", "/r/" + res.code);
@@ -439,7 +507,7 @@ $("joinForm").addEventListener("submit", (e) => {
   const code = $("jCode").value.trim().toUpperCase();
   if (code.length !== 5) { $("homeErr").textContent = "Room codes are 5 characters."; return; }
   const name = $("jName").value.trim().slice(0, 24), rank = parseRank($("jRank").value);
-  if (name) { savePrefs(name, rank); prefs.name = name; prefs.rank = rank || ""; pendingSit = { name, rank }; }
+  if (name) { savePrefs(name, rank); prefs.name = name; prefs.rank = rank || ""; pendingSit = { name, rank, ...osuFields() }; }
   $("homeErr").textContent = "";
   history.pushState({}, "", "/r/" + code);
   route();

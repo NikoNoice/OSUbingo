@@ -19,7 +19,76 @@ const app = express();
 app.disable("x-powered-by");
 app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h" }));
 app.use("/shared", express.static(path.join(__dirname, "shared")));
-app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+app.get("/health", (_req, res) => res.json({ ok: true, rooms: rooms.size, osuApi: !!(OSU_ID && OSU_SECRET) }));
+
+/* ---------------- osu! profile lookup ----------------
+   Uses the official osu! API v2 when OSU_CLIENT_ID and OSU_CLIENT_SECRET are set (recommended).
+   Without them it falls back to reading the public profile page, which can break if osu! changes its site. */
+const OSU_ID = process.env.OSU_CLIENT_ID, OSU_SECRET = process.env.OSU_CLIENT_SECRET;
+let osuToken = null, osuTokenExp = 0;
+const userCache = new Map();
+
+function parseUserInput(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const m = s.match(/osu\.ppy\.sh\/(?:users|u)\/([^/?#\s]+)/i);
+  const v = decodeURIComponent(m ? m[1] : s).trim();
+  if (!/^[A-Za-z0-9 _\-\[\]]{1,32}$/.test(v)) return null;
+  return v;
+}
+async function getToken() {
+  if (osuToken && Date.now() < osuTokenExp) return osuToken;
+  const r = await fetch("https://osu.ppy.sh/oauth/token", {
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ client_id: Number(OSU_ID) || OSU_ID, client_secret: OSU_SECRET, grant_type: "client_credentials", scope: "public" }),
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!r.ok) throw new Error("osu! API login failed (" + r.status + "). Check OSU_CLIENT_ID and OSU_CLIENT_SECRET.");
+  const j = await r.json();
+  osuToken = j.access_token; osuTokenExp = Date.now() + (j.expires_in - 120) * 1000;
+  return osuToken;
+}
+function shapeUser(u) {
+  const st = u.statistics || {};
+  const avatar = typeof u.avatar_url === "string" && /^https:\/\/a\.ppy\.sh\//.test(u.avatar_url) ? u.avatar_url : null;
+  return { id: u.id, username: u.username, avatar, rank: st.global_rank || 0, countryRank: st.country_rank || 0, pp: Math.round(st.pp || 0), country: u.country_code || "" };
+}
+async function lookupApi(v) {
+  const token = await getToken();
+  const key = /^\d+$/.test(v) ? v : "@" + v;
+  const r = await fetch(`https://osu.ppy.sh/api/v2/users/${encodeURIComponent(key)}/osu`, { headers: { Authorization: "Bearer " + token, Accept: "application/json" }, signal: AbortSignal.timeout(6000) });
+  if (r.status === 404) throw new Error("No osu! player found with that name or link.");
+  if (!r.ok) throw new Error("osu! API error " + r.status);
+  return shapeUser(await r.json());
+}
+async function lookupPage(v) {
+  const r = await fetch(`https://osu.ppy.sh/users/${encodeURIComponent(v)}/osu`, { headers: { "User-Agent": "osu-bingo (private game)", Accept: "text/html" }, signal: AbortSignal.timeout(8000) });
+  if (r.status === 404) throw new Error("No osu! player found with that name or link.");
+  if (!r.ok) throw new Error("Couldn't read the profile page (" + r.status + ").");
+  const html = (await r.text()).replace(/&quot;/g, '"').replace(/\\\//g, "/");
+  const m = html.match(/"avatar_url":"(https:[^"]+)"[^]*?"id":(\d+)[^]*?"username":"([^"]+)"/);
+  const rank = html.match(/"global_rank":(\d+)/), pp = html.match(/"pp":([\d.]+)/), cr = html.match(/"country_rank":(\d+)/), cc = html.match(/"country_code":"([A-Z]{2})"/);
+  if (!m) throw new Error("Couldn't read that profile. Ask the site owner to add osu! API keys.");
+  return shapeUser({ avatar_url: m[1], id: +m[2], username: m[3], country_code: cc?.[1], statistics: { global_rank: rank ? +rank[1] : 0, pp: pp ? +pp[1] : 0, country_rank: cr ? +cr[1] : 0 } });
+}
+async function lookupUser(raw, fresh = false) {
+  const v = parseUserInput(raw);
+  if (!v) throw new Error("Paste a profile link like osu.ppy.sh/users/12345, or a username.");
+  const key = v.toLowerCase(), hit = userCache.get(key);
+  if (!fresh && hit && Date.now() - hit.t < 5 * 60000) return hit.u;
+  const u = OSU_ID && OSU_SECRET ? await lookupApi(v) : await lookupPage(v);
+  userCache.set(key, { t: Date.now(), u }); userCache.set(String(u.id), { t: Date.now(), u });
+  if (userCache.size > 500) userCache.delete(userCache.keys().next().value);
+  return u;
+}
+const lookupHits = new Map();
+app.get("/api/osu-user", async (req, res) => {
+  const ip = req.ip || "x", now = Date.now(), h = (lookupHits.get(ip) || []).filter((t) => now - t < 60000);
+  if (h.length > 20) return res.status(429).json({ error: "Too many lookups. Wait a minute." });
+  h.push(now); lookupHits.set(ip, h);
+  try { res.json({ ok: true, user: await lookupUser(req.query.u) }); }
+  catch (e) { res.status(400).json({ error: e.message || "Lookup failed" }); }
+});
 app.get("/r/:code", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 
 const http = createServer(app);
@@ -36,6 +105,12 @@ LINES.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
 
 const str = (v, max) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, max);
 const rankOf = (v) => Math.max(0, Math.min(1e7, parseInt(String(v ?? "").replace(/[^0-9]/g, "")) || 0));
+const avatarOf = (v) => (typeof v === "string" && /^https:\/\/a\.ppy\.sh\/[\w./?=-]{1,200}$/.test(v) ? v : null);
+const osuIdOf = (v) => { const n = parseInt(v); return n > 0 && n < 1e9 ? n : null; };
+const ppOf = (v) => Math.max(0, Math.min(1e5, Math.round(Number(v) || 0)));
+function applyOsu(pl, p) {
+  if ("osuId" in p) { pl.osuId = osuIdOf(p.osuId); pl.avatar = pl.osuId ? avatarOf(p.avatar) : null; pl.pp = pl.osuId ? ppOf(p.pp) : 0; }
+}
 const idOf = (v) => (/^[a-zA-Z0-9_-]{8,64}$/.test(String(v)) ? String(v) : null);
 const proofOf = (v) => {
   const s = str(v, 300);
@@ -119,7 +194,7 @@ function publicState(room) {
   const players = {};
   for (const s of SIDES) {
     const p = room.players[s];
-    players[s] = p ? { name: p.name, rank: p.rank, online: ids.has(p.id) } : null;
+    players[s] = p ? { name: p.name, rank: p.rank, online: ids.has(p.id), osuId: p.osuId || null, avatar: p.avatar || null, pp: p.pp || 0 } : null;
   }
   const playerIds = new Set(SIDES.map((s) => room.players[s]?.id).filter(Boolean));
   const spectators = [...ids].filter((id) => !playerIds.has(id)).length;
@@ -145,6 +220,22 @@ function broadcast(room, fx) {
 
 function sideOf(room, clientId) {
   return SIDES.find((s) => room.players[s]?.id === clientId) || null;
+}
+
+/** Re-reads linked osu! profiles so ranks and pp are current when a board starts. */
+async function refreshPlayers(room) {
+  await Promise.all(SIDES.map(async (s) => {
+    const pl = room.players[s];
+    if (!pl?.osuId) return;
+    try {
+      const u = await Promise.race([lookupUser(String(pl.osuId), true), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000))]);
+      if (room.players[s] === pl) { pl.rank = u.rank || pl.rank; pl.pp = u.pp; pl.avatar = u.avatar || pl.avatar; }
+    } catch { /* keep the old numbers */ }
+  }));
+}
+function logStart(room) {
+  const parts = SIDES.map((s) => room.players[s]).filter((p) => p && (p.pp || p.rank)).map((p) => `${p.name} ${p.pp ? p.pp.toLocaleString("en-US") + "pp " : ""}${p.rank ? "#" + p.rank.toLocaleString("en-US") : ""}`.trim());
+  if (parts.length) log(room, { kind: "sys", text: "Starting stats: " + parts.join(" · ") });
 }
 
 function announceWin(room) {
@@ -209,7 +300,9 @@ io.on("connection", (socket) => {
     const code = newCode();
     const r = { code, created: Date.now(), touched: Date.now(), players: { red: null, blue: null }, claims: {}, chat: [], winner: null, board: null };
     r.players[side] = { id: clientId, name: str(p.name, 24) || "Player", rank: rankOf(p.rank) };
+    applyOsu(r.players[side], p);
     makeBoard(r, p);
+    logStart(r);
     log(r, { kind: "sys", text: `Room created by ${r.players[side].name}. Share the code ${code} with your opponent.` });
     rooms.set(code, r);
     enter(r, clientId);
@@ -240,7 +333,8 @@ io.on("connection", (socket) => {
     const old = sideOf(r, id);
     const prev = old ? r.players[old] : null;
     if (old) r.players[old] = null;
-    r.players[side] = { id, name: str(p.name, 24) || prev?.name || seat?.name || "Player", rank: rankOf(p.rank) || prev?.rank || 0 };
+    r.players[side] = { id, name: str(p.name, 24) || prev?.name || seat?.name || "Player", rank: rankOf(p.rank) || prev?.rank || 0, osuId: prev?.osuId || null, avatar: prev?.avatar || null, pp: prev?.pp || 0 };
+    applyOsu(r.players[side], p);
     log(r, { kind: "sys", side, text: `${r.players[side].name} joined as ${side === "red" ? "Red" : "Blue"}.` });
     reply(ack, { ok: true, side });
     broadcast(r);
@@ -259,6 +353,7 @@ io.on("connection", (socket) => {
     const pl = r.players[s];
     pl.name = str(p.name, 24) || pl.name;
     pl.rank = rankOf(p.rank);
+    applyOsu(pl, p);
     broadcast(r);
   });
 
@@ -302,12 +397,14 @@ io.on("connection", (socket) => {
     broadcast(r, { type: "unclaim", i, side: s });
   });
 
-  socket.on("newBoard", (p = {}, ack) => {
+  socket.on("newBoard", async (p = {}, ack) => {
     if (!ok()) return;
     const r = room(); const s = me();
     if (!r) return;
     if (!s) return reply(ack, { error: "Only players can start a new board." });
+    await refreshPlayers(r);
     makeBoard(r, p);
+    logStart(r);
     const b = r.board;
     log(r, { kind: "sys", side: s, text: `${r.players[s].name} started a new board (${b.preset}, tuned for #${b.rank.toLocaleString("en-US")}${b.limit ? `, ${b.limit} min` : ""}).` });
     reply(ack, { ok: true });

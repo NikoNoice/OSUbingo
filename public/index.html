@@ -6,20 +6,23 @@
 <title>osu! Bingo</title>
 <meta name="description" content="Live two-player osu! lockout bingo with rank-tuned challenges.">
 <meta name="theme-color" content="#140f22">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ff66aa' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="bg" aria-hidden="true"></div>
+<div class="bg" aria-hidden="true">
+  <video id="bgVideo" autoplay muted loop playsinline preload="auto" poster="/bg.jpg"><source src="/bg.mp4" type="video/mp4"></video>
+</div>
+<div class="bg-tint" aria-hidden="true"></div>
 
 <!-- ============ HOME ============ -->
 <main id="home" class="view" hidden>
   <div class="home-wrap">
     <div class="hero">
-      <div class="badge big" aria-hidden="true"><span>B</span></div>
+      <img class="logo big" src="/logo.png" alt="" width="120" height="120">
       <h1>osu! <em>bingo</em></h1>
       <p class="lead">Lockout bingo for two osu! players. Challenges are tuned to your ranks, the board syncs live, and every claim hits with a sound you both hear.</p>
     </div>
@@ -27,6 +30,11 @@
     <div class="home-grid">
       <form class="panel" id="createForm" autocomplete="off">
         <h2>Create a room</h2>
+        <div class="osulink" data-for="c">
+          <label for="cProfile">osu! profile link <span class="muted">(fills in your name, rank and avatar)</span></label>
+          <input id="cProfile" placeholder="https://osu.ppy.sh/users/12345" autocomplete="off" spellcheck="false">
+          <div class="osuprev" hidden></div>
+        </div>
         <div class="row2">
           <div><label for="cName">osu! username</label><input id="cName" maxlength="24" required placeholder="Nikolai"></div>
           <div><label for="cRank">Global rank</label><input id="cRank" inputmode="numeric" maxlength="9" placeholder="39120"></div>
@@ -52,6 +60,11 @@
         <h2>Join a room</h2>
         <label for="jCode">Room code</label>
         <input id="jCode" class="code-input" maxlength="5" required placeholder="ABCDE" autocapitalize="characters" spellcheck="false">
+        <div class="osulink" data-for="j">
+          <label for="jProfile">osu! profile link <span class="muted">(optional)</span></label>
+          <input id="jProfile" placeholder="https://osu.ppy.sh/users/12345" autocomplete="off" spellcheck="false">
+          <div class="osuprev" hidden></div>
+        </div>
         <div class="row2">
           <div><label for="jName">osu! username</label><input id="jName" maxlength="24" placeholder="Your name"></div>
           <div><label for="jRank">Global rank</label><input id="jRank" inputmode="numeric" maxlength="9" placeholder="37641"></div>
@@ -75,7 +88,7 @@
 <!-- ============ ROOM ============ -->
 <main id="room" class="view" hidden>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="osu! bingo home"><div class="badge" aria-hidden="true"><span>B</span></div><span class="brand-t">osu! <em>bingo</em></span></a>
+    <a class="brand" href="/" aria-label="osu! bingo home"><img class="logo" src="/logo.png" alt="" width="42" height="42"><span class="brand-t">osu! <em>bingo</em></span></a>
     <button class="chip code-chip" id="copyInvite" title="Copy invite link"><span class="muted">Room</span> <b id="roomCode">-----</b> <span class="copy">Copy invite</span></button>
     <div class="spacer"></div>
     <div class="conn" id="conn" title="Connection"><i></i><span>Connecting</span></div>
@@ -85,7 +98,7 @@
 
   <section class="scoreboard">
     <div class="pcard red" id="pRed">
-      <div class="avatar"><span></span><i class="dot"></i></div>
+      <a class="avatar" target="_blank" rel="noopener noreferrer"><img alt="" hidden><span></span><i class="dot"></i></a>
       <div class="pinfo"><b class="pname">Waiting…</b><small class="prank"></small><div class="lineprog" aria-label="Best line"></div></div>
       <div class="pscore num">0</div>
     </div>
@@ -96,7 +109,7 @@
     <div class="pcard blue" id="pBlue">
       <div class="pscore num">0</div>
       <div class="pinfo right"><b class="pname">Waiting…</b><small class="prank"></small><div class="lineprog"></div></div>
-      <div class="avatar"><span></span><i class="dot"></i></div>
+      <a class="avatar" target="_blank" rel="noopener noreferrer"><img alt="" hidden><span></span><i class="dot"></i></a>
     </div>
   </section>
 
@@ -182,12 +195,15 @@
     <label for="vol">Volume <span id="volVal"></span></label>
     <input type="range" id="vol" min="0" max="100" step="5">
     <label class="check"><input type="checkbox" id="fxToggle"> Particle effects and animations</label>
+    <label class="check"><input type="checkbox" id="trailToggle"> Cursor trail</label>
     <button class="btn wide" id="testSound">Play test sound</button>
     <p class="hint">Browsers keep sound off until you click the page once.</p>
   </div>
 </div>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+<div class="banner" id="banner" aria-live="polite"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script src="/socket.io/socket.io.js"></script>
